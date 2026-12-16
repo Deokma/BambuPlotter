@@ -77,7 +77,8 @@ void hatch_lines(const ExPolygons &areas, const HatchParams &params, PlotPaths &
     if (!bbox.defined)
         return;
 
-    const double angle = params.angle_deg * M_PI / 180.;
+    constexpr double pi = 3.14159265358979323846;
+    const double angle = params.angle_deg * pi / 180.;
     const Vec2d  dir(std::cos(angle), std::sin(angle));
     const Vec2d  normal(-dir.y(), dir.x());
     const Vec2d  center = unscale(bbox.center());

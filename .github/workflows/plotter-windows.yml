@@ -1,0 +1,91 @@
+name: BambuPlotter Windows x64 (experimental)
+
+on:
+  workflow_dispatch:
+  push:
+    branches: ['port/windows-x64']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: plotter-windows-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  windows-x64:
+    runs-on: windows-latest
+    timeout-minutes: 355
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+          lfs: true
+          persist-credentials: false
+      - uses: microsoft/setup-msbuild@v2
+      - name: Install build prerequisites
+        shell: pwsh
+        run: |
+          # Capture the runner's CMake before Strawberry Perl changes PATH.
+          $cmake = Join-Path $env:ProgramFiles 'CMake\bin\cmake.exe'
+          if (!(Test-Path -LiteralPath $cmake -PathType Leaf)) {
+            $cmake = (Get-Command cmake.exe -CommandType Application -ErrorAction Stop | Select-Object -First 1).Source
+          }
+          Write-Host "Using runner CMake: $cmake"
+          & $cmake --version
+          if ($LASTEXITCODE -ne 0) { throw 'Runner CMake failed' }
+          choco install strawberryperl pkgconfiglite nsis -y --no-progress
+          if ($LASTEXITCODE -ne 0) { throw 'Dependency installation failed' }
+          # Strawberry also ships a non-native pkg-config script; pin the working shim.
+          $pkgConfig = Join-Path $env:ChocolateyInstall 'bin\pkg-config.exe'
+          if (!(Test-Path -LiteralPath $pkgConfig -PathType Leaf)) { throw 'pkg-config.exe shim missing' }
+          & $pkgConfig --version
+          if ($LASTEXITCODE -ne 0) { throw 'pkg-config.exe failed' }
+          "PKG_CONFIG=$pkgConfig" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          $perl = 'C:\Strawberry\perl\bin'
+          if (Test-Path $perl) { $perl | Out-File -FilePath $env:GITHUB_PATH -Append -Encoding utf8 }
+          # Do not prepend Strawberry's c/bin: it contains an older cmake.exe.
+          (Split-Path $cmake) | Out-File -FilePath $env:GITHUB_PATH -Append -Encoding utf8
+          "PLOTTER_CMAKE=$cmake" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+      - name: Identify dependency ABI
+        id: toolchain
+        shell: pwsh
+        run: |
+          $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
+          $vs = & $vswhere -latest -products '*' -version '[17.0,19.0)' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationVersion
+          if (!$vs -or $LASTEXITCODE -ne 0) { throw 'MSVC not found' }
+          $cmake = (& $env:PLOTTER_CMAKE --version | Select-Object -First 1).Split(' ')[-1]
+          Write-Host "Selected CMake: $env:PLOTTER_CMAKE ($cmake)"
+          "abi=$vs-$cmake" >> $env:GITHUB_OUTPUT
+      - uses: actions/cache/restore@v4
+        id: deps
+        with:
+          path: deps/build/plotter-windows-x64/BambuStudio_dep
+          key: plotter-win-x64-${{ steps.toolchain.outputs.abi }}-${{ hashFiles('deps/**') }}
+      - name: Build native dependencies
+        if: steps.deps.outputs.cache-hit != 'true'
+        shell: pwsh
+        run: ./scripts/build-plotter-windows.ps1 -DependenciesOnly -Jobs 2
+      - uses: actions/cache/save@v4
+        if: steps.deps.outputs.cache-hit != 'true'
+        with:
+          path: deps/build/plotter-windows-x64/BambuStudio_dep
+          key: ${{ steps.deps.outputs.cache-primary-key }}
+      - name: Build, test and package
+        shell: pwsh
+        run: ./scripts/build-plotter-windows.ps1 -SkipDependencies -Jobs 2
+      - name: Upload tested build
+        uses: actions/upload-artifact@v4
+        with:
+          name: BambuPlotter-windows-x64-experimental
+          path: |
+            dist/BambuPlotter-windows-x64-experimental.zip
+            dist/BambuPlotter-windows-x64-experimental.zip.sha256
+          if-no-files-found: error
+      - name: Upload test log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: plotter-windows-test-log
+          path: build/plotter-windows-x64/Testing/Temporary/LastTest.log
+          if-no-files-found: ignore

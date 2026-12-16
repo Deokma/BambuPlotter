@@ -678,7 +678,7 @@ if (TARGET OpenVDB::openvdb)
 endif()
 
 if(WIN32)
-    target_link_libraries(libslic3r Psapi.lib)
+    target_link_libraries(libslic3r Psapi.lib bcrypt.lib)
 endif()
 
 if(SLIC3R_PROFILE)

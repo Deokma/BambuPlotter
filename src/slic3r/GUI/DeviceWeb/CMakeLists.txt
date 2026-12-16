@@ -81,26 +81,17 @@ function(prepare_node_env)
         endif()
 
         message(STATUS "Extracting Node.js...")
-        if(WIN32)
-            execute_process(
-                COMMAND powershell -NoProfile -Command
-                        "Expand-Archive -Path '${NODE_CACHE_DIR}/${NODE_ARCHIVE_NAME}' -DestinationPath '${NODE_CACHE_DIR}' -Force"
-                WORKING_DIRECTORY "${NODE_CACHE_DIR}"
-                RESULT_VARIABLE extract_result
-                OUTPUT_VARIABLE extract_output
-                ERROR_VARIABLE extract_error
-            )
-        else()
-            execute_process(
-                COMMAND tar -xf "${NODE_ARCHIVE_NAME}"
-                WORKING_DIRECTORY "${NODE_CACHE_DIR}"
-                RESULT_VARIABLE extract_result
-                OUTPUT_VARIABLE extract_output
-                ERROR_VARIABLE extract_error
-            )
-        endif()
+        # CMake's archive extractor handles ZIP and tar archives without
+        # PowerShell command-line quoting or non-terminating extraction errors.
+        execute_process(
+            COMMAND "${CMAKE_COMMAND}" -E tar xf "${NODE_ARCHIVE_NAME}"
+            WORKING_DIRECTORY "${NODE_CACHE_DIR}"
+            RESULT_VARIABLE extract_result
+            OUTPUT_VARIABLE extract_output
+            ERROR_VARIABLE extract_error
+        )
 
-        if(NOT extract_result EQUAL 0)
+        if(NOT extract_result STREQUAL "0")
             message(FATAL_ERROR "Failed to extract Node.js archive: ${extract_error}")
         endif()
 

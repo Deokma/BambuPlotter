@@ -555,7 +555,8 @@ TEST_CASE("Plotter: project v2 round-trip and placement math", "[Plotter]")
     a.info.doc_width = 100.; a.info.doc_height = 100.;
     a.info.pivot = Vec2d(10., 90.);          // ink bbox center of the polyline
     a.placement.offset     = Vec2d(90., 90.);
-    a.placement.rotation_z = M_PI / 2.;      // 90 deg CCW
+    constexpr double pi = 3.14159265358979323846;
+    a.placement.rotation_z = pi / 2.;        // 90 deg CCW
     a.placement.scale      = 2.;
     p.artworks.push_back(a);
 
