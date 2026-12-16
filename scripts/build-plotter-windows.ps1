@@ -63,7 +63,13 @@ try {
     if (!(Test-Path -LiteralPath $prefix -PathType Container)) { throw "Dependency prefix missing: $prefix" }
     if ($DependenciesOnly) { return }
     $env:PATH = "$(Join-Path $prefix 'bin');$(Join-Path $prefix 'lib');$env:PATH"
-    Invoke-Native $cmake (@('-S', $root, '-B', $appBuild) + $common + @(
+    $pkgConfigArgs = @()
+    if ($env:PKG_CONFIG) {
+        $pkgConfig = (Resolve-Path -LiteralPath $env:PKG_CONFIG).Path
+        Invoke-Native $pkgConfig @('--version')
+        $pkgConfigArgs += "-DPKG_CONFIG_EXECUTABLE:FILEPATH=$pkgConfig"
+    }
+    Invoke-Native $cmake (@('-S', $root, '-B', $appBuild) + $common + $pkgConfigArgs + @(
         "-DCMAKE_PREFIX_PATH=$prefix", "-DCMAKE_INSTALL_PREFIX=$stage", '-DCMAKE_BUILD_TYPE=Release',
         '-DBBL_RELEASE_TO_PUBLIC=1', '-DBBL_INTERNAL_TESTING=0', '-DSLIC3R_BUILD_TESTS=ON'
     ))
