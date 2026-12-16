@@ -26,9 +26,18 @@ $generator = switch ($major) { 17 { 'Visual Studio 17 2022' }; 18 { 'Visual Stud
 $cmake = if ($env:PLOTTER_CMAKE) {
     (Resolve-Path -LiteralPath $env:PLOTTER_CMAKE).Path
 } else {
-    (Get-Command cmake.exe -CommandType Application -ErrorAction Stop).Source
+    (Get-Command cmake.exe -CommandType Application -ErrorAction Stop | Select-Object -First 1).Source
 }
+# OpenSSL and Boost invoke native build tools outside CMake's compiler setup.
+$devShellModule = Join-Path $vs[0].installationPath 'Common7/Tools/Microsoft.VisualStudio.DevShell.dll'
+if (!(Test-Path -LiteralPath $devShellModule -PathType Leaf)) { throw 'Visual Studio Developer Shell module missing.' }
+Import-Module $devShellModule
+Enter-VsDevShell -VsInstallPath $vs[0].installationPath -SkipAutomaticLocation -DevCmdArguments '-arch=x64 -host_arch=x64'
 $env:PATH = "$(Split-Path $cmake);$env:PATH"
+foreach ($tool in @('cl.exe', 'nmake.exe', 'msbuild.exe')) {
+    $nativeTool = Get-Command $tool -CommandType Application -ErrorAction Stop | Select-Object -First 1
+    Write-Host "$tool : $($nativeTool.Source)"
+}
 Write-Host "Using CMake: $cmake"
 $ctest = Join-Path (Split-Path $cmake) 'ctest.exe'
 $cmakeVersionText = & $cmake --version | Select-Object -First 1

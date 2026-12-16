@@ -27,7 +27,11 @@ jobs:
         shell: pwsh
         run: |
           # Capture the runner's CMake before Strawberry Perl changes PATH.
-          $cmake = (Get-Command cmake.exe -CommandType Application -ErrorAction Stop).Source
+          $cmake = Join-Path $env:ProgramFiles 'CMake\bin\cmake.exe'
+          if (!(Test-Path -LiteralPath $cmake -PathType Leaf)) {
+            $cmake = (Get-Command cmake.exe -CommandType Application -ErrorAction Stop | Select-Object -First 1).Source
+          }
+          Write-Host "Using runner CMake: $cmake"
           & $cmake --version
           if ($LASTEXITCODE -ne 0) { throw 'Runner CMake failed' }
           choco install strawberryperl pkgconfiglite nsis -y --no-progress
