@@ -36,6 +36,12 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Runner CMake failed' }
           choco install strawberryperl pkgconfiglite nsis -y --no-progress
           if ($LASTEXITCODE -ne 0) { throw 'Dependency installation failed' }
+          # Strawberry also ships a non-native pkg-config script; pin the working shim.
+          $pkgConfig = Join-Path $env:ChocolateyInstall 'bin\pkg-config.exe'
+          if (!(Test-Path -LiteralPath $pkgConfig -PathType Leaf)) { throw 'pkg-config.exe shim missing' }
+          & $pkgConfig --version
+          if ($LASTEXITCODE -ne 0) { throw 'pkg-config.exe failed' }
+          "PKG_CONFIG=$pkgConfig" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
           $perl = 'C:\Strawberry\perl\bin'
           if (Test-Path $perl) { $perl | Out-File -FilePath $env:GITHUB_PATH -Append -Encoding utf8 }
           # Do not prepend Strawberry's c/bin: it contains an older cmake.exe.
