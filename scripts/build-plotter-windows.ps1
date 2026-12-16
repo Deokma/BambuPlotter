@@ -22,11 +22,19 @@ $vs = @(& $vswhere -latest -products '*' -version '[17.0,19.0)' -requires Micros
 if ($LASTEXITCODE -ne 0 -or $vs.Count -eq 0) { throw 'Install VS 2022 or 2026 with Desktop development with C++.' }
 $major = ([version]$vs[0].installationVersion).Major
 $generator = switch ($major) { 17 { 'Visual Studio 17 2022' }; 18 { 'Visual Studio 18 2026' }; default { throw 'Unsupported Visual Studio version.' } }
-$cmake = (Get-Command cmake.exe -ErrorAction Stop).Source
+# Explicit CI selection avoids unrelated tools shadowing CMake on PATH.
+$cmake = if ($env:PLOTTER_CMAKE) {
+    (Resolve-Path -LiteralPath $env:PLOTTER_CMAKE).Path
+} else {
+    (Get-Command cmake.exe -CommandType Application -ErrorAction Stop).Source
+}
+$env:PATH = "$(Split-Path $cmake);$env:PATH"
+Write-Host "Using CMake: $cmake"
 $ctest = Join-Path (Split-Path $cmake) 'ctest.exe'
 $cmakeVersionText = & $cmake --version | Select-Object -First 1
 if ($cmakeVersionText -notmatch '([0-9]+\.[0-9]+\.[0-9]+)') { throw 'Cannot determine CMake version.' }
 $cmakeVersion = [version]$Matches[1]
+Write-Host "CMake $cmakeVersion, generator $generator"
 if ($cmakeVersion -lt [version]'3.31.0' -or $cmakeVersion -ge [version]'5.0.0') { throw 'Use CMake 3.31 to 4.x.' }
 if ($major -eq 18 -and $cmakeVersion -lt [version]'4.2.0') { throw 'Visual Studio 2026 requires CMake 4.2 or later.' }
 $common = @('-G', $generator, '-A', 'x64', "-DCMAKE_GENERATOR_INSTANCE=$($vs[0].installationPath)")
